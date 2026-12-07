@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>বায়ো কুইজ অ্যারেনা</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1f7f2;--card:#fff;--tx:#14261a;--mu:#5b6f61;--pr:#1f9d55;--bd:#d6e4d9;--bad:#d64545;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1a12;--card:#16261b;--tx:#e6f2e9;--mu:#98b0a0;--pr:#3ecf7b;--bd:#274433;--bad:#ff7070;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Hind Siliguri",system-ui,sans-serif;line-height:1.5}
+.w{max-width:720px;margin:0 auto;padding:14px}
+h1{font-size:22px;margin:4px 0}h2{font-size:18px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mu{color:var(--mu);font-size:14px}.ctr{text-align:center}
+.tabs{display:flex;gap:6px;margin:10px 0;overflow-x:auto}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:9px 14px;background:var(--pr);color:#fff;cursor:pointer}
+button.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button.g.on{background:var(--pr);color:#fff;border-color:var(--pr)}
+button.r{background:var(--bad)}button:disabled{opacity:.5}
+input,textarea,select{font:inherit;width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);margin:4px 0 10px}
+label{font-size:14px;color:var(--mu)}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--bd)}
+.lv{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--bd)}
+.bar{height:10px;border-radius:9px;background:var(--bd);overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--pr);transition:width 1s linear}
+.opt{display:block;width:100%;text-align:left;margin:8px 0;background:var(--bg);color:var(--tx);border:2px solid var(--bd);font-weight:500}
+.opt.c{border-color:var(--pr)}.opt.w{border-color:var(--bad)}
+.big{font-size:42px;font-weight:700;text-align:center;color:var(--pr)}
+</style>
+</head>
+<body>
+<div class="w" id="app"><div class="card ctr mu">লোড হচ্ছে…</div></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,collection,onSnapshot,query,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+/* ====== এখানে আপনার Firebase কনফিগ বসান ====== */
+const cfg={apiKey:"AIzaSyD2wGe_SJb8BFO32DDGqvv7IVGSdBmehDc",authDomain:"bioquizgame.firebaseapp.com",projectId:"bioquizgame",storageBucket:"bioquizgame.firebasestorage.app",messagingSenderId:"242226951864",appId:"1:242226951864:web:110368fe98d0e99a32664d"};
+/* =============================================== */
+
+const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
+const $=s=>document.querySelector(s),A=$("#app");
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const bn=n=>String(n).replace(/\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]);
+const MAX=3,PASS=60,QN=10,SEC=15;
+let U=null,me=null,meLoaded=false,isAdmin=false,students=[],qs=[],board=[],myP={levels:{},total:0},subs=[],listening=false;
+let tab="play",mode="login",msg="",game=null,draftAdm="";
+
+const ok=()=>isAdmin||(me&&me.approved);
+const myName=()=>(me&&me.name)||"অ্যাডমিন";
+
+onAuthStateChanged(auth,async u=>{
+ subs.forEach(f=>f());subs=[];listening=false;U=u;me=null;meLoaded=false;isAdmin=false;students=[];qs=[];board=[];myP={levels:{},total:0};
+ if(!u)return draw();
+ try{isAdmin=(await getDoc(doc(db,"admins",u.uid))).exists()}catch(e){}
+ const er=e=>{msg=e.code||"ত্রুটি";draw()};
+ subs.push(onSnapshot(doc(db,"students",u.uid),s=>{me=s.exists()?s.data():null;meLoaded=true;listen();draw()},er));
+ subs.push(onSnapshot(doc(db,"progress",u.uid),s=>{myP=s.exists()?s.data():{levels:{},total:0};draw()},er));
+});
+function listen(){
+ if(listening||!ok())return;listening=true;
+ const er=e=>{msg=e.code||"ত্রুটি"};
+ subs.push(onSnapshot(collection(db,"questions"),s=>{qs=s.docs.map(d=>({id:d.id,...d.data()}));draw()},er));
+ subs.push(onSnapshot(query(collection(db,"progress"),orderBy("total","desc"),limit(10)),s=>{board=s.docs.map(d=>({id:d.id,...d.data()}));draw()},er));
+ if(isAdmin)subs.push(onSnapshot(collection(db,"students"),s=>{students=s.docs.map(d=>({id:d.id,...d.data()}));draw()},er));
+}
+
+const head=()=>`<div class="top"><div><h1>🧬 বায়ো কুইজ অ্যারেনা</h1><div class="mu">জীববিজ্ঞান MCQ গেম</div></div>${U?'<button class="g" onclick="out()">বের হন</button>':""}</div>`;
+
+function draw(){
+ if(game)return;
+ if(!U)return A.innerHTML=head()+`<div class="card"><h2>${mode==="login"?"লগইন":"স্টুডেন্ট রেজিস্ট্রেশন"}</h2>
+ ${mode==="reg"?'<label>নাম</label><input id="rn"><label>রোল / আইডি</label><input id="rr"><label>শ্রেণি</label><input id="rc">':""}
+ <label>ইমেইল</label><input id="em" type="email"><label>পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</label><input id="pw" type="password">
+ <button onclick="auth_()">${mode==="login"?"লগইন":"রেজিস্ট্রেশন করুন"}</button>
+ <button class="g" onclick="sw()">${mode==="login"?"নতুন? রেজিস্টার করুন":"আগে থেকেই অ্যাকাউন্ট আছে"}</button>
+ <div class="mu" style="margin-top:8px">${esc(msg)}</div>${mode==="reg"?'<p class="mu">রেজিস্ট্রেশনের পর অ্যাডমিন অনুমোদন দিলে খেলতে পারবেন।</p>':""}</div>`;
+ if(!meLoaded)return A.innerHTML=head()+'<div class="card ctr mu">লোড হচ্ছে…</div>';
+ if(!me&&!isAdmin)return A.innerHTML=head()+`<div class="card"><h2>প্রোফাইল সম্পূর্ণ করুন</h2><label>নাম</label><input id="rn"><label>রোল / আইডি</label><input id="rr"><label>শ্রেণি</label><input id="rc"><button onclick="prof()">জমা দিন</button> <span class="mu">${esc(msg)}</span></div>`;
+ if(!ok())return A.innerHTML=head()+`<div class="card ctr"><h2>⏳ অনুমোদনের অপেক্ষায়</h2><p class="mu">অ্যাডমিন অনুমোদন দিলে পেজ রিফ্রেশ করে খেলুন।</p></div>`;
+ A.innerHTML=head()+`<div class="tabs"><button class="g ${tab==="play"?"on":""}" onclick="go('play')">🎮 খেলুন</button><button class="g ${tab==="top"?"on":""}" onclick="go('top')">🏆 লিডারবোর্ড</button>${isAdmin?`<button class="g ${tab==="adm"?"on":""}" onclick="go('adm')">⚙️ অ্যাডমিন</button>`:""}</div>`+(tab==="play"?play():tab==="top"?lb():adm());
+}
+const go=t=>{tab=t;msg="";draw()};
+const out=()=>signOut(auth);
+
+async function auth_(){
+ const e=$("#em").value.trim(),p=$("#pw").value;
+ try{
+  if(mode==="login")await signInWithEmailAndPassword(auth,e,p);
+  else{const n=$("#rn").value.trim(),r=$("#rr").value.trim(),c=$("#rc").value.trim();
+   if(!n||!r){msg="নাম ও রোল দিন।";return draw()}
+   const cr=await createUserWithEmailAndPassword(auth,e,p);
+   await setDoc(doc(db,"students",cr.user.uid),{name:n,roll:r,cls:c,approved:false});}
+ }catch(x){msg="ব্যর্থ: "+(x.code||x.message);draw()}
+}
+async function prof(){
+ const n=$("#rn").value.trim(),r=$("#rr").value.trim(),c=$("#rc").value.trim();
+ if(!n||!r){msg="নাম ও রোল দিন।";return draw()}
+ try{await setDoc(doc(db,"students",U.uid),{name:n,roll:r,cls:c,approved:false})}catch(x){msg=x.code}
+}
+
+/* ---------- Student ---------- */
+const levels=()=>[...new Set(qs.map(q=>+q.level))].sort((a,b)=>a-b);
+function unlocked(lv){const ls=levels(),i=ls.indexOf(lv);return i<=0||((myP.levels[ls[i-1]]||{}).bp||0)>=PASS}
+function play(){
+ const ls=levels();
+ if(!ls.length)return `<div class="card ctr mu">এখনো কোনো প্রশ্ন যোগ হয়নি।</div>`;
+ return `<div class="card"><b>মোট স্কোর: ${bn(myP.total||0)}</b><div class="mu">প্রতি লেভেলে সর্বোচ্চ ${bn(MAX)} বার সুযোগ · পাস মার্ক ${bn(PASS)}%</div></div>`+
+ ls.map(lv=>{const d=myP.levels[lv]||{attempts:0},left=MAX-(d.attempts||0),open=unlocked(lv),n=qs.filter(q=>+q.level===lv).length;
+  return `<div class="card lv"><div><b>লেভেল ${bn(lv)}</b> <span class="tag">${bn(n)}টি প্রশ্ন</span><div class="mu">${open?`বাকি সুযোগ: ${bn(Math.max(left,0))} · সেরা: ${bn(d.bp||0)}%`:"🔒 আগের লেভেল পাস করুন"}</div></div>
+  <button ${open&&left>0?"":"disabled"} onclick="start(${lv})">${left>0?"খেলুন":"শেষ"}</button></div>`}).join("");
+}
+const lb=()=>`<div class="card"><h2>🏆 সেরা ১০</h2>${board.filter(x=>x.total>0).map((x,i)=>`<div class="row"><span>${bn(i+1)}. ${esc(x.name)}${x.id===U.uid?" (আপনি)":""}</span><b>${bn(x.total)}</b></div>`).join("")||'<div class="mu">এখনো কেউ খেলেনি।</div>'}</div>`;
+
+async function start(lv){
+ const d=myP.levels[lv]||{attempts:0};
+ if(d.attempts>=MAX||!unlocked(lv))return;
+ const list=qs.filter(q=>+q.level===lv).sort(()=>Math.random()-.5).slice(0,QN);
+ const lvls={...myP.levels,[lv]:{...d,attempts:(d.attempts||0)+1}};
+ try{await setDoc(doc(db,"progress",U.uid),{name:myName(),levels:lvls,total:myP.total||0})}catch(e){return}
+ game={lv,list,i:0,score:0,ok:0,t:SEC,lock:false,iv:null};showQ();
+}
+function showQ(){
+ const g=game,q=g.list[g.i];g.t=SEC;g.lock=false;
+ A.innerHTML=head()+`<div class="card"><div class="top"><b>লেভেল ${bn(g.lv)} · ${bn(g.i+1)}/${bn(g.list.length)}</b><b>⭐ ${bn(g.score)}</b></div>
+ <div class="bar"><i id="tb" style="width:100%"></i></div><div class="mu" id="tl">${bn(SEC)} সেকেন্ড</div>
+ <h2 style="margin-top:8px">${esc(q.q)}</h2>${q.opts.map((o,i)=>`<button class="opt" onclick="ans(${i})">${esc(o)}</button>`).join("")}</div>`;
+ clearInterval(g.iv);
+ g.iv=setInterval(()=>{g.t--;const b=$("#tb");if(b)b.style.width=(g.t/SEC*100)+"%";const l=$("#tl");if(l)l.textContent=bn(Math.max(g.t,0))+" সেকেন্ড";if(g.t<=0)ans(-1)},1000);
+}
+function ans(i){
+ const g=game;if(!g||g.lock)return;g.lock=true;clearInterval(g.iv);
+ const q=g.list[g.i];
+ document.querySelectorAll(".opt").forEach((b,k)=>{b.disabled=true;if(k===+q.ans)b.classList.add("c");else if(k===i)b.classList.add("w")});
+ if(i===+q.ans){g.ok++;g.score+=10+Math.max(g.t,0)}
+ setTimeout(()=>{g.i++;g.i<g.list.length?showQ():finish()},1200);
+}
+async function finish(){
+ const g=game,pct=Math.round(g.ok/g.list.length*100),d=myP.levels[g.lv]||{};
+ const lvls={...myP.levels,[g.lv]:{...d,bp:Math.max(d.bp||0,pct),bs:Math.max(d.bs||0,g.score)}};
+ const total=Object.values(lvls).reduce((s,x)=>s+(x.bs||0),0);
+ try{await setDoc(doc(db,"progress",U.uid),{name:myName(),levels:lvls,total})}catch(e){}
+ const pass=pct>=PASS;game=null;
+ A.innerHTML=head()+`<div class="card ctr"><h2>${pass?"🎉 অভিনন্দন!":"💪 আবার চেষ্টা করুন"}</h2><div class="big">${bn(g.score)}</div><p>${bn(g.ok)}/${bn(g.list.length)} সঠিক (${bn(pct)}%)</p><p class="mu">${pass?"পরের লেভেল আনলক হয়েছে।":"পাস করতে "+bn(PASS)+"% লাগবে।"}</p><button onclick="go('play')">লেভেল তালিকা</button></div>`;
+}
+
+/* ---------- Admin ---------- */
+function adm(){
+ const pend=students.filter(r=>!r.approved),ap=students.filter(r=>r.approved);
+ return `<div class="card"><h2>⏳ অনুমোদনের অনুরোধ (${bn(pend.length)})</h2>${pend.map(r=>`<div class="row"><span>${esc(r.name)} · ${esc(r.roll)} · ${esc(r.cls)}</span><span><button onclick="appr('${esc(r.id)}')">অনুমোদন</button> <button class="r" onclick="rem('${esc(r.id)}')">বাতিল</button></span></div>`).join("")||'<div class="mu">কোনো অনুরোধ নেই।</div>'}</div>
+ <div class="card"><h2>✅ অনুমোদিত (${bn(ap.length)})</h2>${ap.map(r=>`<div class="row"><span>${esc(r.name)} · ${esc(r.roll)}</span><button class="g" onclick="rem('${esc(r.id)}')">সরান</button></div>`).join("")||'<div class="mu">কেউ নেই।</div>'}</div>
+ <div class="card"><h2>➕ নতুন প্রশ্ন</h2><label>লেভেল নম্বর</label><input id="ql" type="number" min="1" value="1"><label>প্রশ্ন</label><textarea id="qq" rows="2"></textarea>
+ ${[0,1,2,3].map(i=>`<label>অপশন ${bn(i+1)}</label><input id="o${i}">`).join("")}
+ <label>সঠিক উত্তর</label><select id="qa">${[0,1,2,3].map(i=>`<option value="${i}">অপশন ${bn(i+1)}</option>`).join("")}</select>
+ <button onclick="addQ()">প্রশ্ন সংরক্ষণ</button> <span class="mu">${esc(msg)}</span></div>
+ <div class="card"><h2>📋 প্রশ্নের তালিকা (${bn(qs.length)})</h2>${[...qs].sort((a,b)=>a.level-b.level).map(q=>`<div class="row"><span><span class="tag">লেভেল ${bn(q.level)}</span> ${esc(q.q)}</span><button class="g" onclick="delQ('${esc(q.id)}')">মুছুন</button></div>`).join("")}</div>`;
+}
+const appr=id=>updateDoc(doc(db,"students",id),{approved:true});
+const rem=id=>deleteDoc(doc(db,"students",id));
+const delQ=id=>deleteDoc(doc(db,"questions",id));
+async function addQ(){
+ const q=$("#qq").value.trim(),o=[0,1,2,3].map(i=>$("#o"+i).value.trim()),lv=parseInt($("#ql").value)||1,a=+$("#qa").value;
+ if(!q||o.some(x=>!x)){msg="প্রশ্ন ও চারটি অপশনই দিন।";return draw()}
+ try{await setDoc(doc(db,"questions","q"+Date.now()),{level:lv,q,opts:o,ans:a});msg="✓ সংরক্ষিত"}catch(e){msg="সংরক্ষণ হয়নি।"}
+ draw();
+}
+const sw=()=>{mode=mode==="login"?"reg":"login";msg="";draw()};
+Object.assign(window,{go,out,auth_,prof,start,ans,appr,rem,delQ,addQ,sw});
+</script>
+</body>
+</html>
